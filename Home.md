@@ -6,6 +6,8 @@ The Azure Key Vault and Managed HSM Engine allows OpenSSL-based applications to 
 ## High level design
 At a high level, the workflow is described in the diagram below.
 
+![](https://github.com/microsoft/AzureKeyVaultManagedHSMEngine/blob/main/design.png)
+
 The workflow is two parts:
 ### 1. Key Management
 The security admin creates the Azure Key Vault or Managed HSM, then provisions keys in the Azure Key Vault of Managed HSM. The security admin also manages access to the keys via RBAC (Role Based Access Control). In this workflow, the application will be deployed to an Azure VM or ARC VM. The VM will be assigned a managed system identity. The security admin grants access to the key by assigning appropriate Azure roles to the managed system identity.
