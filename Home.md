@@ -22,7 +22,13 @@ The engine private key string contains five sections separated by semicolon.
 engine:e_akv:[Key Vault type]:[Azure Key Vault or HSM name]:[key name]
 ```
 
-The first section engine is reserved and should NOT be changed. The second section is for the engine name. e_akv stands for “engine for Azure Key Vault.” The third section is for the type of Azure Key Vault. There are two types: “vault” and “managedHsm.” If the key is stored in Azure Key Vault, then the value will be “vault.” If the key is stored in managed HSM, the value will be “managedHsm.” They are case-insensitive. The fourth section is for the name of the Azure key vault or managed HSM which is created by the security admin. The fifth section is the key’s name. The value from third, fourth, and fifth section will be used to generate the restful API URL to access the Azure key vault or managed HSM. For example, the engine string
+* The first section engine is reserved and should NOT be changed. 
+* The second section is for the engine name. e_akv stands for “engine for Azure Key Vault.” 
+* The third section is for the type of Azure Key Vault. There are two types: “vault” and “managedHsm.” If the key is stored in Azure Key Vault, then the value will be “vault.” If the key is stored in managed HSM, the value will be “managedHsm.” They are case-insensitive. 
+* The fourth section is for the name of the Azure key vault or managed HSM which is created by the security admin. 
+* The fifth section is the key’s name. 
+
+The value from third, fourth, and fifth section will be used to generate the restful API URL to access the Azure key vault or managed HSM. For example, the engine string
 
 ```
 engine:e_akv:managedHsm:myHsm:myKey
