@@ -42,6 +42,8 @@ https:// myHsm.managedhsm.azure.net/keys/myKey
 ## Keyless TLS
 For the engine, one important user scenario is ‘Keyless TLS.’ ‘Keyless TLS’ is a model where the TLS private key (either RSA or EC) is stored in either Azure Key Vault or managed HSM. The web service no longer keeps the private key on the server. This enables a customer to deploy this service to any server in the cloud but use the private key stored in the key vault or managed HSM owned by the customer.
 
+> **NOTE:** Azure Key Vault should ONLY be used for development purposes with small numbers of requests. For production workloads, use Azure Managed HSM. For more information, see [Azure Key Vault Service Limits](https://docs.microsoft.com/en-us/azure/key-vault/general/service-limits)
+ 
 To demonstrate the ‘Keyless TLS’ for NGINX using Azure Key Vault, users can try it out by simply clicking the “Deploy to Azure” button in https://github.com/microsoft/AzureKeyVaultManagedHSMEngine/tree/main/linuxvm-build-agent
 
 It will first create an Azure Linux VM and Azure Key Vault. The Azure Linux VM will be used as a build machine to build the engine. Moreover, the VM will also be used as the test machine to run NGINX using the key stored in the Azure Key Vault. The entire process is automated via the Azure Bicep. Users can check the result by logon to the Azure Linux VM and look for the logs under /var/lib/waagent/custom-script/download/
