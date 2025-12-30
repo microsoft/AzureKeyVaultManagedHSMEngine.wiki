@@ -1,61 +1,129 @@
-# Azure KeyVault Managed HSM Engine
-Azure KeyVault Managed HSM Engine is a new Microsoft open-source project, which is compatible with OpenSSL.
+# Azure Managed HSM OpenSSL Provider in RUST
 
-The Azure Key Vault and Managed HSM Engine allows OpenSSL-based applications to use RSA/EC private keys protected by Azure Key Vault and Managed HSM. It leverages the OpenSSL engine interface to perform cryptographic operations inside Azure Key Vault and Managed HSM. The goal is to seamlessly onboard OpenSSL-based applications with Azure Key Vault and Managed HSM.
+Azure Managed HSM OpenSSL Provider is a Microsoft open-source project that enables TLS applications to use private keys stored in Azure Managed HSM **without exposing the keys**. Private keys never leave the HSM — all cryptographic operations are performed remotely via the Azure REST API.
 
-## High level design
-At a high level, the workflow is described in the diagram below.
+## Key Features
 
-![](https://github.com/microsoft/AzureKeyVaultManagedHSMEngine/blob/main/design.png)
+- **Keyless TLS**: Private keys remain in the HSM, only signatures are returned
+- **RSA Support**: RSA-PSS and PKCS#1 v1.5 signing (2048, 3072, 4096 bit keys)
+- **EC Support**: ECDSA signing with P-256, P-384, P-521 curves
+- **OSSL_STORE Integration**: Load keys via URI scheme `managedhsm:<vault>:<keyname>`
+- **Cross-Platform**: Works on Linux and Windows (provider), Linux for nginx keyless TLS
 
-The workflow is two parts:
-### 1. Key Management
-The security admin creates the Azure Key Vault or Managed HSM, then provisions keys in the Azure Key Vault of Managed HSM. The security admin also manages access to the keys via RBAC (Role Based Access Control). In this workflow, the application will be deployed to an Azure VM or ARC VM. The VM will be assigned a managed system identity. The security admin grants access to the key by assigning appropriate Azure roles to the managed system identity.
-
-### 2. Application
-
-The application code will use the OpenSSL library for cryptographic operations and specify the key to be used via an engine private key string. Under the cover, cryptographic operations are performed by the engine. The engine will first acquire the access token from Azure IMDS and then parse the engine private key string to generate the restful API URL and convert the cryptographic operation to a restful API call. After the remote Azure Key Vault or managed HSM finishes the cryptographic operation and returns the result, the engine will convert the result and return it back to the application.
-
-The engine private key string contains five sections separated by semicolon.
+## Architecture
 
 ```
-engine:e_akv:[Key Vault type]:[Azure Key Vault or HSM name]:[key name]
+┌─────────────────────────────────────────────────────────────────┐
+│                    Your Application                             │
+│              (nginx, gRPC, curl, custom app)                    │
+│  ┌─────────────────────────────────────────────────────────┐    │
+│  │                    OpenSSL 3.x                          │    │
+│  │    ssl_certificate_key "store:managedhsm:vault:key"     │    │
+│  └────────────────────┬────────────────────────────────────┘    │
+│                       │                                         │
+│  ┌────────────────────▼────────────────────────────────────┐    │
+│  │              AKV Provider (Rust)                        │    │
+│  │    OSSL_STORE → Key Management → Signature Operations   │    │
+│  └────────────────────┬────────────────────────────────────┘    │
+└───────────────────────┼─────────────────────────────────────────┘
+                        │ HTTPS (REST API)
+                        ▼
+              ┌─────────────────────────┐
+              │   Azure Managed HSM     │
+              │   ┌─────────────────┐   │
+              │   │  RSA / EC Keys  │   │
+              │   │  (never leave)  │   │
+              │   └─────────────────┘   │
+              └─────────────────────────┘
 ```
 
-* The first section engine is reserved and should NOT be changed. 
-* The second section is for the engine name. e_akv stands for “engine for Azure Key Vault.” 
-* The third section is for the type of Azure Key Vault. There are two types: “vault” and “managedHsm.” If the key is stored in Azure Key Vault, then the value will be “vault.” If the key is stored in managed HSM, the value will be “managedHsm.” They are case-insensitive. 
-* The fourth section is for the name of the Azure key vault or managed HSM which is created by the security admin. 
-* The fifth section is the key’s name. 
+## Quick Start
 
-The value from third, fourth, and fifth section will be used to generate the restful API URL to access the Azure key vault or managed HSM. For example, the engine string
+### Build the Provider
 
-```
-engine:e_akv:managedHsm:myHsm:myKey
-```
-will generate the restful API URL
+```bash
+cd src_provider_rust
 
+# Linux
+./ubuntubuild.sh
+
+# Windows
+winbuild.bat
 ```
-https:// myHsm.managedhsm.azure.net/keys/myKey
+
+### Run Tests
+
+```bash
+# Linux
+./runtest.sh
+
+# Windows
+runtest.bat
 ```
+
+For detailed build instructions, prerequisites, and configuration options, see [src_provider_rust/README.md](https://github.com/microsoft/AzureKeyVaultManagedHSMEngine/blob/main/src_provider_rust/README.md).
 
 ## Keyless TLS
-For the engine, one important user scenario is ‘Keyless TLS.’ ‘Keyless TLS’ is a model where the TLS private key (either RSA or EC) is stored in either Azure Key Vault or managed HSM. The web service no longer keeps the private key on the server. This enables a customer to deploy this service to any server in the cloud but use the private key stored in the key vault or managed HSM owned by the customer.
 
-> **NOTE:** Azure Key Vault should ONLY be used for development purposes with small numbers of requests. For production workloads, use Azure Managed HSM. For more information, see [Azure Key Vault Service Limits](https://docs.microsoft.com/en-us/azure/key-vault/general/service-limits)
- 
-To demonstrate the ‘Keyless TLS’ for NGINX using Azure Key Vault, users can try it out by simply clicking the “Deploy to Azure” button in https://github.com/microsoft/AzureKeyVaultManagedHSMEngine/tree/main/linuxvm-build-agent
+**Keyless TLS** is a model where the TLS private key (RSA or EC) is stored in Azure Managed HSM. The web service never keeps the private key on the server. This enables customers to deploy services to any server in the cloud while using private keys stored in a customer-owned Azure managed HSM.
 
-It will first create an Azure Linux VM and Azure Key Vault. The Azure Linux VM will be used as a build machine to build the engine. Moreover, the VM will also be used as the test machine to run NGINX using the key stored in the Azure Key Vault. The entire process is automated via the Azure Bicep. Users can check the result by logon to the Azure Linux VM and look for the logs under /var/lib/waagent/custom-script/download/
+### nginx Keyless TLS (Linux Only)
 
-For managed HSM testing, please refer to the https://github.com/microsoft/AzureKeyVaultManagedHSMEngine/blob/main/samples/nginx-managedHsm/readme.md
+```bash
+cd src_provider_rust/nginx-example
+./run-all.sh  # Cleanup + generate certs + start nginx + test
+```
+
+> **Note**: Windows nginx from nginx.org doesn't support OpenSSL providers due to static linking (`no-shared`) and 32-bit build. See [nginx-example/README.md](https://github.com/microsoft/AzureKeyVaultManagedHSMEngine/blob/main/src_provider_rust/nginx-example/README.md) for details.
+
+## Examples
+
+| Example | Platform | Description |
+|---------|----------|-------------|
+| [nginx-example](https://github.com/microsoft/AzureKeyVaultManagedHSMEngine/tree/main/src_provider_rust/nginx-example) | Linux | Keyless TLS for nginx with RSA & EC keys |
+| [grpc-example](https://github.com/microsoft/AzureKeyVaultManagedHSMEngine/tree/main/src_provider_rust/grpc-example) | Linux/Windows | mTLS for gRPC with sidecar pattern |
+
+## Authentication
+
+The provider supports the following methods (in order of precedence):
+
+1. **Environment Variable**: `AZURE_CLI_ACCESS_TOKEN`
+2. **Azure SDK DefaultAzureCredential**: Managed Identity, Azure CLI, Environment Variables
+
+```bash
+# Quick setup
+export AZURE_CLI_ACCESS_TOKEN=$(az account get-access-token \
+    --resource https://managedhsm.azure.net --query accessToken -o tsv)
+```
+
+## Documentation
+
+| Document | Description |
+|----------|-------------|
+| [src_provider_rust/README.md](https://github.com/microsoft/AzureKeyVaultManagedHSMEngine/blob/main/src_provider_rust/README.md) | Full technical documentation, build details, API reference |
+| [nginx-example/README.md](https://github.com/microsoft/AzureKeyVaultManagedHSMEngine/blob/main/src_provider_rust/nginx-example/README.md) | nginx keyless TLS setup and configuration |
+| [nginx-example/test-results.md](https://github.com/microsoft/AzureKeyVaultManagedHSMEngine/blob/main/src_provider_rust/nginx-example/test-results.md) | Test results and platform compatibility notes |
+| [grpc-example/README.md](https://github.com/microsoft/AzureKeyVaultManagedHSMEngine/blob/main/src_provider_rust/grpc-example/README.md) | gRPC mTLS with sidecar pattern |
+
+## Project Structure
+
+```
+├── src_provider_rust/          # Rust OpenSSL Provider
+│   ├── src/                    # Provider source code
+│   ├── nginx-example/          # nginx keyless TLS example
+│   └── grpc-example/           # gRPC mTLS example
+├── deprecated/                 # Archived C implementation
+└── .github/                    # GitHub workflows
+```
 
 ## Summary
-In summary, for customers who are developing Keyless TLS applications in Azure, this engine provides a lot of benefits:
 
-* Minimum changes to the existing application code
-* Easy key and access management through Azure portal or Azure CLI
-* Works for Azure VMs or Azure ARC servers with Managed Identity
-* Simple application deployment with one .so or .dll engine binary and engine private key string to specify the private key.
+For customers developing Keyless TLS applications in Azure, this provider offers:
 
-**Stay tuned for future posts, where we can explore integration with Azure DevOps, gRPC, and EC keys. The team welcomes contributions to the projects via the Microsoft Open Source Github.**
+- **Keyless operation**: Private keys never leave the HSM
+- **Minimal code changes**: Use standard OpenSSL APIs with a new URI scheme
+- **Cross-platform**: Works on Linux and Windows
+- **Flexible authentication**: Supports Managed Identity, Azure CLI, and environment variables
+- **Modern architecture**: Built in Rust for OpenSSL 3.x
+
+The team welcomes contributions via the [Microsoft Open Source GitHub](https://github.com/microsoft/AzureKeyVaultManagedHSMEngine).
